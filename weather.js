@@ -42,7 +42,7 @@
 
    row.insertCell().textContent = Number.isFinite(temperature) ? Math.round(temperature) + ' °F' : '—';
    row.insertCell().textContent = Number.isFinite(amount)
-    ? (amount > 0 && amount < 0.001 ? '<0.001' : String(Number(amount.toFixed(3)))) + ' in' : '—';
+    ? amount.toFixed(2) + ' in' : '—';
    row.insertCell().textContent = Number.isFinite(chance) ? chance + '%' : '—';
   });
 
