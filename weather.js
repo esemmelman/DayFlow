@@ -15,7 +15,7 @@
   const forecast = document.createDocumentFragment();
   let day, body;
 
-  hourly.time.forEach((timestamp, index) => {
+  hourly.time.slice(0, -1).forEach((timestamp, index) => {
    const date = new Date(timestamp * 1000);
    const label = dayFormat.format(date);
    if (label !== day) {
@@ -23,7 +23,7 @@
     const table = document.createElement('table');
     table.createCaption().textContent = label;
     const header = table.createTHead().insertRow();
-    for (const title of ['Time', 'Temp.', 'Rainfall', 'Precip. chance']) {
+    for (const title of ['Hour starting', 'Temp.', 'Rainfall', 'Precip. chance']) {
      const cell = document.createElement('th');
      cell.scope = 'col';
      cell.textContent = title;
@@ -40,9 +40,10 @@
    row.append(time);
 
    const temperature = hourly.temperature_2m[index];
-   const rain = hourly.rain[index];
-   const showers = hourly.showers[index];
-   const chance = hourly.precipitation_probability[index];
+   // Open-Meteo reports precipitation for the hour ending at each timestamp.
+   const rain = hourly.rain[index + 1];
+   const showers = hourly.showers[index + 1];
+   const chance = hourly.precipitation_probability[index + 1];
    row.insertCell().textContent = Number.isFinite(temperature) ? Math.round(temperature) + ' °F' : '—';
    row.insertCell().textContent = Number.isFinite(rain) && Number.isFinite(showers)
     ? (rain + showers).toFixed(3).replace(/0+$/, '').replace(/\.$/, '') + ' in' : '—';
@@ -83,7 +84,7 @@
    latitude: location.coords.latitude.toFixed(2),
    longitude: location.coords.longitude.toFixed(2),
    hourly: 'temperature_2m,rain,showers,precipitation_probability',
-   forecast_hours: '168',
+   forecast_hours: '169',
    timezone: 'auto',
    timeformat: 'unixtime',
    temperature_unit: 'fahrenheit',
