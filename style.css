@@ -275,3 +275,17 @@ aside,section{border-bottom:0;border-right:1px solid #ddd;overflow:auto}
 .slot-paste-menu::backdrop { background: rgba(0,0,0,.3); }
 .slot-paste-menu button { padding: 12px; margin-right: 8px; }
 .slot-paste-menu textarea { box-sizing: border-box; width: 100%; min-height: 80px; font: inherit; }
+
+.weather-dialog{box-sizing:border-box;width:min(600px,calc(100% - 24px));max-height:85dvh;margin:auto;padding:16px;border:0;border-radius:8px;background:#fff;color:#222;box-shadow:0 12px 32px rgba(0,0,0,.2)}
+.weather-dialog[open]{display:flex;flex-direction:column}
+.weather-dialog::backdrop{background:rgba(0,0,0,.35)}
+.weather-dialog .editor-header{flex-shrink:0}
+.weather-hours{overflow:auto;min-height:0}
+.weather-hours table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.weather-hours caption{text-align:left;font-weight:700;padding:12px 4px 6px}
+.weather-hours th,.weather-hours td{text-align:right;padding:6px 4px;border-bottom:1px solid #e4e8ef}
+.weather-hours thead th{background:#f0f4f9}
+.weather-hours tr > :first-child{text-align:left}
+.weather-hours tbody th{font-weight:400;white-space:nowrap}
+.weather-source{font-size:.8rem;margin:12px 0 0}
+#weatherStatus:empty{display:none}

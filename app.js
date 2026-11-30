@@ -1,8 +1,8 @@
 // TEST
 
-// DayFlow v0.8-m98
+// DayFlow v0.8-m99
 
-const DAYFLOW_VERSION='v0.8-m98';
+const DAYFLOW_VERSION='v0.8-m99';
 document.title=`DayFlow ${DAYFLOW_VERSION}`;
 document.querySelector('.version').textContent=DAYFLOW_VERSION;
 
@@ -801,7 +801,10 @@ androidAbout.onclick=()=>{
  about.className='android-about';
  about.textContent=`DayFlow ${DAYFLOW_VERSION}`;
  const log=document.createElement('button');log.type='button';log.textContent='Log';log.onclick=openLog;
- more.append(account,add,log,androidRows,about);androidPanel.replaceChildren(more);
+ const weather=document.createElement('button');
+ weather.type='button';weather.textContent='Wthr';weather.setAttribute('aria-haspopup','dialog');
+ weather.onclick=()=>document.getElementById('weatherBtn').click();
+ more.append(account,add,log,androidRows,weather,about);androidPanel.replaceChildren(more);
  requestAnimationFrame(()=>androidPanel.scrollIntoView({block:'start'}));
 };
 prev.onclick=()=>{m--;if(m<0){m=11;y--;}drawCal();}
