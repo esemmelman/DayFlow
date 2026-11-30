@@ -3,9 +3,10 @@
  const dialog = document.getElementById('weatherDialog');
  const status = document.getElementById('weatherStatus');
  const hours = document.getElementById('weatherHours');
+ const source = document.getElementById('weatherSource');
  let activeRequest;
 
- function renderForecast({ hourly, timezone }) {
+ function renderForecast({ hours: forecastHours, timezone }, google = false) {
   const dayFormat = new Intl.DateTimeFormat(undefined, {
    timeZone: timezone, weekday: 'long', month: 'short', day: 'numeric'
   });
@@ -15,7 +16,7 @@
   const forecast = document.createDocumentFragment();
   let day, body;
 
-  hourly.time.slice(0, -1).forEach((timestamp, index) => {
+  forecastHours.forEach(({ timestamp, temperature, amount, chance }) => {
    const date = new Date(timestamp * 1000);
    const label = dayFormat.format(date);
    if (label !== day) {
@@ -23,7 +24,7 @@
     const table = document.createElement('table');
     table.createCaption().textContent = label;
     const header = table.createTHead().insertRow();
-    for (const title of ['Hour starting', 'Temp.', 'Rainfall', 'Precip. chance']) {
+    for (const title of ['Hour starting', 'Temp.', google ? 'Precip. amount' : 'Rainfall', 'Precip. chance']) {
      const cell = document.createElement('th');
      cell.scope = 'col';
      cell.textContent = title;
@@ -39,19 +40,16 @@
    time.textContent = timeFormat.format(date);
    row.append(time);
 
-   const temperature = hourly.temperature_2m[index];
-   // Open-Meteo reports precipitation for the hour ending at each timestamp.
-   const rain = hourly.rain[index + 1];
-   const showers = hourly.showers[index + 1];
-   const chance = hourly.precipitation_probability[index + 1];
    row.insertCell().textContent = Number.isFinite(temperature) ? Math.round(temperature) + ' °F' : '—';
-   row.insertCell().textContent = Number.isFinite(rain) && Number.isFinite(showers)
-    ? (rain + showers).toFixed(3).replace(/0+$/, '').replace(/\.$/, '') + ' in' : '—';
+   row.insertCell().textContent = Number.isFinite(amount)
+    ? (amount > 0 && amount < 0.001 ? '<0.001' : String(Number(amount.toFixed(3)))) + ' in' : '—';
    row.insertCell().textContent = Number.isFinite(chance) ? chance + '%' : '—';
   });
 
   if (!forecast.childElementCount) throw new Error('Empty forecast');
   hours.replaceChildren(forecast);
+  source.hidden = false;
+  source.textContent = google ? 'Google Maps · Source: Includes weather data from Google.' : 'Weather data by Open-Meteo';
   hours.hidden = false;
   hours.scrollTop = 0;
  }
@@ -61,6 +59,7 @@
   const request = new AbortController();
   activeRequest = request;
   hours.hidden = true;
+  source.hidden = true;
   status.textContent = 'Getting your location…';
   dialog.showModal();
 
@@ -80,9 +79,30 @@
 
   if (activeRequest !== request || !dialog.open) return;
   status.textContent = 'Loading hourly forecast…';
+  const latitude = Number(location.coords.latitude.toFixed(2));
+  const longitude = Number(location.coords.longitude.toFixed(2));
+  try {
+   const { data: sessionData } = await supabaseClient?.auth.getSession() ?? {};
+   if (activeRequest !== request || !dialog.open) return;
+   if (sessionData?.session) {
+    const { data, error } = await supabaseClient.functions.invoke('dayflow-weather', {
+     body: { latitude, longitude },
+     signal: request.signal
+    });
+    if (activeRequest !== request || !dialog.open) return;
+    if (!error) {
+     renderForecast(data, true);
+     status.textContent = '';
+     return;
+    }
+   }
+  } catch {
+   // Open-Meteo is available if the Google forecast cannot be loaded.
+  }
+  if (activeRequest !== request || !dialog.open) return;
   const params = new URLSearchParams({
-   latitude: location.coords.latitude.toFixed(2),
-   longitude: location.coords.longitude.toFixed(2),
+   latitude: String(latitude),
+   longitude: String(longitude),
    hourly: 'temperature_2m,rain,showers,precipitation_probability',
    forecast_hours: '169',
    timezone: 'auto',
@@ -97,7 +117,21 @@
    if (!response.ok) throw new Error('Forecast request failed');
    const data = await response.json();
    if (activeRequest !== request || !dialog.open) return;
-   renderForecast(data);
+   const { hourly, timezone } = data;
+   renderForecast({
+    timezone,
+    hours: hourly.time.slice(0, -1).map((timestamp, index) => {
+     // Open-Meteo reports precipitation for the hour ending at each timestamp.
+     const rain = hourly.rain[index + 1];
+     const showers = hourly.showers[index + 1];
+     return {
+      timestamp,
+      temperature: hourly.temperature_2m[index],
+      amount: Number.isFinite(rain) && Number.isFinite(showers) ? rain + showers : null,
+      chance: hourly.precipitation_probability[index + 1]
+     };
+    })
+   });
    status.textContent = '';
   } catch {
    if (activeRequest === request && dialog.open) {
