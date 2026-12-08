@@ -1,14 +1,15 @@
 // TEST
 
-// DayFlow v0.8-m99
+// DayFlow v0.8-m99.1
 
-const DAYFLOW_VERSION='v0.8-m99';
+const DAYFLOW_VERSION='v0.8-m99.1';
 document.title=`DayFlow ${DAYFLOW_VERSION}`;
 document.querySelector('.version').textContent=DAYFLOW_VERSION;
 
 let legacyTasks=JSON.parse(localStorage.getItem('df6')||'[]');
 let tasks=[...legacyTasks];
 let currentUser=null,remoteTaskIds=new Set(),syncTimer=null,syncInProgress=false,syncAgain=false,taskChannel=null;
+let refreshTimer=null,refreshRequested=false,editVersion=0,savedVersion=0,refreshVersion=0;
 const supabaseSettings=window.DAYFLOW_SUPABASE||{};
 const supabaseClient=window.supabase&&supabaseSettings.url&&supabaseSettings.publishableKey
  ?window.supabase.createClient(supabaseSettings.url,supabaseSettings.publishableKey):null;
@@ -54,7 +55,14 @@ function save(){
  deduplicateSeededTimeSlots();
  localStorage.setItem(currentUser?`df6:${currentUser.id}`:'df6',JSON.stringify(tasks));
  if(!currentUser){for(const task of tasks)if(task.listCopy)window.completeDayFlowListPaste?.(task.listCopy);return;}
+ editVersion++;
  clearTimeout(syncTimer);setSyncStatus('Saving…','pending');syncTimer=setTimeout(syncTasks,250);
+}
+function scheduleRemoteRefresh(){
+ refreshRequested=true;
+ clearTimeout(refreshTimer);
+ if(syncInProgress||editVersion!==savedVersion)return;
+ refreshTimer=setTimeout(()=>loadRemoteTasks().catch(error=>console.error('Could not refresh DayFlow tasks',error)),350);
 }
 function taskToRow(task){return {id:String(task.id),user_id:currentUser.id,title:task.title,date:task.date||null,start_time:task.time==null?null:toTimeValue(task.time),end_time:task.endTime==null?null:toTimeValue(task.endTime),notes:task.notes||'',color:task.color||'#2f80ed',reminder_enabled:Boolean(task.reminderEnabled),reminder_minutes:Number(task.reminderMinutes)||45,reminder_email:task.reminderEmail!==false,reminder_push:Boolean(task.reminderPush),timezone:task.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'};}
 function rowToTask(row){
@@ -65,13 +73,23 @@ async function syncTasks(){
  if(!supabaseClient||!currentUser)return;
  if(syncInProgress){syncAgain=true;return;}
  syncInProgress=true;
+ const user=currentUser,version=editVersion;
  try{
   deduplicateSeededTimeSlots();
   const rows=tasks.map(taskToRow);
-  if(rows.length){const {error}=await supabaseClient.from('tasks').upsert(rows,{onConflict:'user_id,id'});if(error)throw error;}
-  const currentIds=new Set(tasks.map(task=>String(task.id)));
+  const currentIds=new Set(rows.map(row=>row.id));
+  if(rows.length){
+   const {error}=await supabaseClient.from('tasks').upsert(rows,{onConflict:'user_id,id'});
+   if(error)throw error;
+   if(user!==currentUser)return;
+   for(const id of currentIds)remoteTaskIds.add(id);
+  }
   const deleted=[...remoteTaskIds].filter(id=>!currentIds.has(id));
-  if(deleted.length){const {error}=await supabaseClient.from('tasks').delete().in('id',deleted);if(error)throw error;}
+  if(deleted.length){
+   const {error}=await supabaseClient.from('tasks').delete().eq('user_id',user.id).in('id',deleted);
+   if(error)throw error;
+   if(user!==currentUser)return;
+  }
   remoteTaskIds=currentIds;
   localStorage.setItem(`df6:${currentUser.id}`,JSON.stringify(tasks));
   if(legacyTasks.length){
@@ -80,14 +98,26 @@ async function syncTasks(){
    localStorage.removeItem('df6');
   }
   for(const task of tasks)if(task.listCopy&&rows.some(row=>row.id===String(task.id)))window.completeDayFlowListPaste?.(task.listCopy);
-  setSyncStatus('Synced','ok');
- }catch(error){console.error('DayFlow sync failed',error);setSyncStatus('Sync failed','error');}
- finally{syncInProgress=false;if(syncAgain){syncAgain=false;syncTasks();}}
+  savedVersion=version;
+  if(editVersion===savedVersion)setSyncStatus('Synced','ok');
+ }catch(error){
+  console.error('DayFlow sync failed',error);
+  if(user===currentUser)setSyncStatus('Sync failed','error');
+ }finally{
+  syncInProgress=false;
+  if(syncAgain){syncAgain=false;syncTasks();}
+  else if(refreshRequested&&currentUser&&editVersion===savedVersion)scheduleRemoteRefresh();
+ }
 }
 function renderEverything(){renderInbox();drawCal();renderSelectedDay();renderMobileAgenda();if(!calendarLayoutPanel.hidden)renderCalendarLayout();if(!schedulePanel.hidden)renderSchedule();if(!rowsPanel.hidden)renderRows();}
 async function loadRemoteTasks(){
+ if(syncInProgress||editVersion!==savedVersion){refreshRequested=true;return;}
+ refreshRequested=false;
+ const user=currentUser,version=editVersion,request=++refreshVersion;
  setSyncStatus('Loading…','pending');
  const {data,error}=await supabaseClient.from('tasks').select('*').order('created_at');
+ if(user!==currentUser||request!==refreshVersion)return;
+ if(syncInProgress||version!==editVersion){scheduleRemoteRefresh();return;}
  if(error){setSyncStatus('Load failed','error');throw error;}
  remoteTaskIds=new Set((data||[]).map(row=>row.id));
  if(data?.length){
@@ -1733,6 +1763,8 @@ signOutBtn.onclick=async()=>{await supabaseClient?.auth.signOut();closeAuthDialo
 async function applySession(session){
  const nextUser=session?.user||null;if(nextUser?.id===currentUser?.id)return;
  currentUser=nextUser;remoteTaskIds=new Set();
+ clearTimeout(syncTimer);clearTimeout(refreshTimer);
+ refreshRequested=false;editVersion=0;savedVersion=0;
  if(taskChannel){await supabaseClient.removeChannel(taskChannel);taskChannel=null;}
  updateAccountUi();
  if(!currentUser){tasks=[];renderEverything();setSyncStatus(supabaseClient?'Not signed in':'Local only');return;}
@@ -1740,9 +1772,8 @@ async function applySession(session){
  if(cachedTasks){tasks=JSON.parse(cachedTasks);deduplicateSeededTimeSlots();renderEverything();}
  try{
   await loadRemoteTasks();
-  taskChannel=supabaseClient.channel(`tasks:${currentUser.id}`).on('postgres_changes',{event:'*',schema:'public',table:'tasks',filter:`user_id=eq.${currentUser.id}`},()=>{
-   clearTimeout(syncTimer);syncTimer=setTimeout(loadRemoteTasks,350);
-  }).subscribe();
+  if(currentUser!==nextUser)return;
+  taskChannel=supabaseClient.channel(`tasks:${currentUser.id}`).on('postgres_changes',{event:'*',schema:'public',table:'tasks',filter:`user_id=eq.${currentUser.id}`},scheduleRemoteRefresh).subscribe();
  }catch(error){console.error('Could not load DayFlow tasks',error);}
 }
 if(supabaseClient){

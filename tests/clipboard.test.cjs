@@ -52,7 +52,7 @@ test('long press offers clipboard paste; scrolling cancels the hold',async()=>{
 test('clipboard appointments and legacy numeric times survive sync and reload',async()=>{
  let stored=[];
  const context={currentUser:{id:'owner'},tasks:[{id:'pasted',title:'Dentist',date:'2026-12-25',time:'14:00',notes:'Bring records'},{id:'legacy',title:'Lunch',date:'2026-12-25',time:12}],
- syncInProgress:false,syncAgain:false,remoteTaskIds:new Set(),legacyTasks:[],
+ syncInProgress:false,syncAgain:false,editVersion:0,savedVersion:0,refreshRequested:false,remoteTaskIds:new Set(),legacyTasks:[],
  deduplicateSeededTimeSlots(){},setSyncStatus(){},localStorage:{setItem(){}},console,
  supabaseClient:{from(){return {async upsert(rows){for(const row of rows)assert.match(row.start_time,/^\d{2}:\d{2}$/);stored=JSON.parse(JSON.stringify(rows));return {};}};}}};
  vm.createContext(context);
@@ -70,7 +70,7 @@ for(const fails of [false,true])test(`list removal waits for calendar sync ${fai
  const removed=[];
  const copy={token:'copy-1',id:'list-1'};
  const context={window:{completeDayFlowListPaste:value=>removed.push(value)},currentUser:{id:'owner'},tasks:[{id:'pasted',title:'Dentist',date:'2026-12-25',time:'14:00',endTime:'14:30',listCopy:copy}],
- syncInProgress:false,syncAgain:false,remoteTaskIds:new Set(),legacyTasks:[],deduplicateSeededTimeSlots(){},setSyncStatus(){},localStorage:{setItem(){}},console:{error(){}},
+ syncInProgress:false,syncAgain:false,editVersion:0,savedVersion:0,refreshRequested:false,remoteTaskIds:new Set(),legacyTasks:[],deduplicateSeededTimeSlots(){},setSyncStatus(){},localStorage:{setItem(){}},console:{error(){}},
  supabaseClient:{from(){return {async upsert(){assert.equal(removed.length,0);return {error:fails?Error('offline'):null};}};}}};
  vm.createContext(context);
  vm.runInContext(source.slice(source.indexOf('function toTimeValue('),source.indexOf('function timeHour(')),context);
