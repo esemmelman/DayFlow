@@ -1,8 +1,8 @@
 // TEST
 
-// DayFlow v0.8-m99.2
+// DayFlow v0.8-m99.3
 
-const DAYFLOW_VERSION='v0.8-m99.2';
+const DAYFLOW_VERSION='v0.8-m99.3';
 document.title=`DayFlow ${DAYFLOW_VERSION}`;
 document.querySelector('.version').textContent=DAYFLOW_VERSION;
 
@@ -11,8 +11,45 @@ let tasks=[...legacyTasks];
 let currentUser=null,remoteTaskIds=new Set(),syncTimer=null,syncInProgress=false,syncAgain=false,taskChannel=null;
 let refreshTimer=null,refreshRequested=false,editVersion=0,savedVersion=0,refreshVersion=0;
 const supabaseSettings=window.DAYFLOW_SUPABASE||{};
+function dayFlowAuthStorage(storage,sessionKey,now=()=>new Date()){
+ function readSession(){
+  const value=storage.getItem(sessionKey);
+  if(value===null)return null;
+  const entry=JSON.parse(value);
+  if(entry.expiresAt>now().getTime())return entry;
+  storage.removeItem(sessionKey);
+  return null;
+ }
+ function sessionId(value){
+  const payload=JSON.parse(value).access_token.split('.')[1];
+  return JSON.parse(atob(payload.replace(/-/g,'+').replace(/_/g,'/'))).session_id;
+ }
+ return {
+  getItem(key){return key===sessionKey?readSession()?.value??null:storage.getItem(key);},
+  setItem(key,value){
+   if(key!==sessionKey){storage.setItem(key,value);return;}
+   const id=sessionId(value);
+   const previous=readSession();
+   const expiration=now();
+   const day=expiration.getDate();
+   expiration.setDate(1);
+   expiration.setMonth(expiration.getMonth()+4);
+   const lastDay=new Date(expiration.getFullYear(),expiration.getMonth()+1,0).getDate();
+   expiration.setDate(Math.min(day,lastDay));
+   const expiresAt=previous&&previous.id===id?previous.expiresAt:expiration.getTime();
+   storage.setItem(key,JSON.stringify({id,expiresAt,value}));
+  },
+  removeItem(key){storage.removeItem(key);},
+ };
+}
 const supabaseClient=window.supabase&&supabaseSettings.url&&supabaseSettings.publishableKey
- ?window.supabase.createClient(supabaseSettings.url,supabaseSettings.publishableKey):null;
+ ?createDayFlowClient():null;
+function createDayFlowClient(){
+ const storageKey=`dayflow:auth:${new URL(supabaseSettings.url).hostname}`;
+ return window.supabase.createClient(supabaseSettings.url,supabaseSettings.publishableKey,{
+  auth:{storageKey,storage:dayFlowAuthStorage(localStorage,storageKey),persistSession:true,autoRefreshToken:true},
+ });
+}
 const usesAndroidAgenda=/Android/i.test(navigator.userAgent)||matchMedia('(max-width:599px) and (pointer:coarse)').matches;
 document.body.classList.toggle('android',usesAndroidAgenda);
 let t=new Date(),y=t.getFullYear(),m=t.getMonth(),sel=new Date(t);
@@ -1763,14 +1800,19 @@ authDialog.querySelectorAll('[data-auth-cancel]').forEach(button=>button.onclick
 authForm.addEventListener('submit',async event=>{
  event.preventDefault();if(!supabaseClient)return openAuthDialog();authError.textContent='Signing in…';
  const {error}=await supabaseClient.auth.signInWithPassword({email:authEmail.value.trim(),password:authPassword.value});
- if(error)authError.textContent=error.message;else closeAuthDialog();
+ if(error)authError.textContent=error.message;
+ else{authPassword.value='';closeAuthDialog();}
 });
 signUpBtn.onclick=async()=>{
  if(!supabaseClient)return openAuthDialog();authError.textContent='Creating account…';
  const {data,error}=await supabaseClient.auth.signUp({email:authEmail.value.trim(),password:authPassword.value});
  authError.textContent=error?error.message:(data.session?'Account created.':'Check your email to confirm your account, then sign in.');
 };
-signOutBtn.onclick=async()=>{await supabaseClient?.auth.signOut();closeAuthDialog();};
+signOutBtn.onclick=async()=>{
+ const {error}=await supabaseClient.auth.signOut({scope:'local'});
+ if(error)authError.textContent=error.message;
+ else closeAuthDialog();
+};
 async function applySession(session){
  const nextUser=session?.user||null;if(nextUser?.id===currentUser?.id)return;
  currentUser=nextUser;remoteTaskIds=new Set();
