@@ -1,8 +1,8 @@
 // TEST
 
-// DayFlow v0.8-m99.1
+// DayFlow v0.8-m99.2
 
-const DAYFLOW_VERSION='v0.8-m99.1';
+const DAYFLOW_VERSION='v0.8-m99.2';
 document.title=`DayFlow ${DAYFLOW_VERSION}`;
 document.querySelector('.version').textContent=DAYFLOW_VERSION;
 
@@ -115,10 +115,21 @@ async function loadRemoteTasks(){
  refreshRequested=false;
  const user=currentUser,version=editVersion,request=++refreshVersion;
  setSyncStatus('Loading…','pending');
- const {data,error}=await supabaseClient.from('tasks').select('*').order('created_at');
- if(user!==currentUser||request!==refreshVersion)return;
- if(syncInProgress||version!==editVersion){scheduleRemoteRefresh();return;}
- if(error){setSyncStatus('Load failed','error');throw error;}
+ const data=[];
+ const pageSize=1000;
+ let total;
+ do{
+  const offset=data.length;
+  const {data:page,count,error}=await supabaseClient.from('tasks')
+   .select('*',offset===0?{count:'exact'}:undefined)
+   .eq('user_id',user.id).order('created_at').order('id').range(offset,offset+pageSize-1);
+  if(user!==currentUser||request!==refreshVersion)return;
+  if(syncInProgress||version!==editVersion){scheduleRemoteRefresh();return;}
+  if(error){setSyncStatus('Load failed','error');throw error;}
+  if(offset===0)total=count;
+  data.push(...page);
+  if(!page.length)break;
+ }while(data.length<total);
  remoteTaskIds=new Set((data||[]).map(row=>row.id));
  if(data?.length){
   const remoteTasks=data.map(rowToTask);
