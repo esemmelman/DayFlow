@@ -1,8 +1,8 @@
 // TEST
 
-// DayFlow v0.8-m99.3
+// DayFlow v0.8-m99.4
 
-const DAYFLOW_VERSION='v0.8-m99.3';
+const DAYFLOW_VERSION='v0.8-m99.4';
 document.title=`DayFlow ${DAYFLOW_VERSION}`;
 document.querySelector('.version').textContent=DAYFLOW_VERSION;
 
@@ -12,12 +12,12 @@ let currentUser=null,remoteTaskIds=new Set(),syncTimer=null,syncInProgress=false
 let refreshTimer=null,refreshRequested=false,editVersion=0,savedVersion=0,refreshVersion=0;
 const supabaseSettings=window.DAYFLOW_SUPABASE||{};
 function dayFlowAuthStorage(storage,sessionKey,now=()=>new Date()){
- function readSession(){
-  const value=storage.getItem(sessionKey);
+ async function readSession(){
+  const value=await storage.getItem(sessionKey);
   if(value===null)return null;
   const entry=JSON.parse(value);
   if(entry.expiresAt>now().getTime())return entry;
-  storage.removeItem(sessionKey);
+  await storage.removeItem(sessionKey);
   return null;
  }
  function sessionId(value){
@@ -25,11 +25,11 @@ function dayFlowAuthStorage(storage,sessionKey,now=()=>new Date()){
   return JSON.parse(atob(payload.replace(/-/g,'+').replace(/_/g,'/'))).session_id;
  }
  return {
-  getItem(key){return key===sessionKey?readSession()?.value??null:storage.getItem(key);},
-  setItem(key,value){
-   if(key!==sessionKey){storage.setItem(key,value);return;}
+  async getItem(key){return key===sessionKey?(await readSession())?.value??null:storage.getItem(key);},
+  async setItem(key,value){
+   if(key!==sessionKey)return storage.setItem(key,value);
    const id=sessionId(value);
-   const previous=readSession();
+   const previous=await readSession();
    const expiration=now();
    const day=expiration.getDate();
    expiration.setDate(1);
@@ -37,9 +37,43 @@ function dayFlowAuthStorage(storage,sessionKey,now=()=>new Date()){
    const lastDay=new Date(expiration.getFullYear(),expiration.getMonth()+1,0).getDate();
    expiration.setDate(Math.min(day,lastDay));
    const expiresAt=previous&&previous.id===id?previous.expiresAt:expiration.getTime();
-   storage.setItem(key,JSON.stringify({id,expiresAt,value}));
+   await storage.setItem(key,JSON.stringify({id,expiresAt,value}));
   },
-  removeItem(key){storage.removeItem(key);},
+  removeItem(key){return storage.removeItem(key);},
+ };
+}
+function dayFlowSessionStore(fallback){
+ const database=new Promise((resolve,reject)=>{
+  const request=indexedDB.open('dayflow-auth',1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('sessions');
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+  request.onblocked=()=>reject(new Error('DayFlow session storage is blocked.'));
+ }).catch(()=>null);
+ async function run(mode,operation){
+  const db=await database;
+  if(!db)return undefined;
+  return new Promise((resolve,reject)=>{
+   const transaction=db.transaction('sessions',mode);
+   const request=operation(transaction.objectStore('sessions'));
+   transaction.oncomplete=()=>resolve(request.result??null);
+   transaction.onabort=()=>reject(transaction.error);
+  });
+ }
+ return {
+  async getItem(key){
+   const value=await run('readonly',store=>store.get(key));
+   return value??fallback.getItem(key);
+  },
+  async setItem(key,value){
+   const result=await run('readwrite',store=>store.put(value,key));
+   if(result===undefined)fallback.setItem(key,value);
+   else fallback.removeItem(key);
+  },
+  async removeItem(key){
+   await run('readwrite',store=>store.delete(key));
+   fallback.removeItem(key);
+  },
  };
 }
 const supabaseClient=window.supabase&&supabaseSettings.url&&supabaseSettings.publishableKey
@@ -47,7 +81,15 @@ const supabaseClient=window.supabase&&supabaseSettings.url&&supabaseSettings.pub
 function createDayFlowClient(){
  const storageKey=`dayflow:auth:${new URL(supabaseSettings.url).hostname}`;
  return window.supabase.createClient(supabaseSettings.url,supabaseSettings.publishableKey,{
-  auth:{storageKey,storage:dayFlowAuthStorage(localStorage,storageKey),persistSession:true,autoRefreshToken:true},
+  auth:{storageKey,storage:dayFlowAuthStorage(dayFlowSessionStore(localStorage),storageKey),persistSession:true,autoRefreshToken:true},
+  global:{fetch(input,options){
+   if(String(input).includes('/auth/v1/token?grant_type=password')){
+    const timeout=AbortSignal.timeout(15000);
+    const signal=options?.signal?AbortSignal.any([options.signal,timeout]):timeout;
+    return fetch(input,{...options,signal});
+   }
+   return fetch(input,options);
+  }},
  });
 }
 const usesAndroidAgenda=/Android/i.test(navigator.userAgent)||matchMedia('(max-width:599px) and (pointer:coarse)').matches;
@@ -87,10 +129,15 @@ function createTaskSnapshot(reason,snapshotTasks=tasks){
   localStorage.setItem(snapshotStorageKey(),JSON.stringify(snapshots.slice(0,10)));
  }catch(error){console.warn('Could not create DayFlow snapshot',error);}
 }
+function cacheAccountTasks(){
+ try{localStorage.setItem(`df6:${currentUser.id}`,JSON.stringify(tasks));}
+ catch(error){console.warn('Could not cache DayFlow tasks on this device',error);}
+}
 function save(){
  createTaskSnapshot('change');
  deduplicateSeededTimeSlots();
- localStorage.setItem(currentUser?`df6:${currentUser.id}`:'df6',JSON.stringify(tasks));
+ if(currentUser)cacheAccountTasks();
+ else localStorage.setItem('df6',JSON.stringify(tasks));
  if(!currentUser){for(const task of tasks)if(task.listCopy)window.completeDayFlowListPaste?.(task.listCopy);return;}
  editVersion++;
  clearTimeout(syncTimer);setSyncStatus('Saving…','pending');syncTimer=setTimeout(syncTasks,250);
@@ -128,7 +175,7 @@ async function syncTasks(){
    if(user!==currentUser)return;
   }
   remoteTaskIds=currentIds;
-  localStorage.setItem(`df6:${currentUser.id}`,JSON.stringify(tasks));
+  cacheAccountTasks();
   if(legacyTasks.length){
    localStorage.setItem('df6:legacy-backup',JSON.stringify(legacyTasks));
    legacyTasks=[];
@@ -181,7 +228,7 @@ async function loadRemoteTasks(){
    createTaskSnapshot('before remote refresh');
    tasks=remoteTasks;
    const duplicatesRemoved=deduplicateSeededTimeSlots();
-   localStorage.setItem(`df6:${currentUser.id}`,JSON.stringify(tasks));
+   cacheAccountTasks();
    renderEverything();
    if(duplicatesRemoved)await syncTasks();else setSyncStatus('Synced','ok');
   }
@@ -1798,10 +1845,20 @@ function closeAuthDialog(){authDialog.hidden=true;authError.textContent='';setAu
 accountBtn.onclick=openAuthDialog;
 authDialog.querySelectorAll('[data-auth-cancel]').forEach(button=>button.onclick=closeAuthDialog);
 authForm.addEventListener('submit',async event=>{
- event.preventDefault();if(!supabaseClient)return openAuthDialog();authError.textContent='Signing in…';
- const {error}=await supabaseClient.auth.signInWithPassword({email:authEmail.value.trim(),password:authPassword.value});
- if(error)authError.textContent=error.message;
- else{authPassword.value='';closeAuthDialog();}
+ event.preventDefault();
+ if(!supabaseClient)return openAuthDialog();
+ const button=authForm.querySelector('button[type="submit"]');
+ if(button.disabled)return;
+ button.disabled=true;
+ authError.textContent='Signing in…';
+ try{
+  const {error}=await supabaseClient.auth.signInWithPassword({email:authEmail.value.trim(),password:authPassword.value});
+  if(error)authError.textContent=error.name==='AuthRetryableFetchError'?'Could not reach DayFlow. Try signing in again.':error.message;
+  else{authPassword.value='';closeAuthDialog();}
+ }catch(error){
+  console.error('DayFlow sign-in failed',error);
+  authError.textContent='Could not finish signing in. Try again.';
+ }finally{button.disabled=false;}
 });
 signUpBtn.onclick=async()=>{
  if(!supabaseClient)return openAuthDialog();authError.textContent='Creating account…';
