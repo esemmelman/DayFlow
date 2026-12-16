@@ -1,8 +1,8 @@
 // TEST
 
-// DayFlow v0.8-m99.4
+// DayFlow v0.8-m99.5
 
-const DAYFLOW_VERSION='v0.8-m99.4';
+const DAYFLOW_VERSION='v0.8-m99.5';
 document.title=`DayFlow ${DAYFLOW_VERSION}`;
 document.querySelector('.version').textContent=DAYFLOW_VERSION;
 
@@ -193,7 +193,7 @@ async function syncTasks(){
   else if(refreshRequested&&currentUser&&editVersion===savedVersion)scheduleRemoteRefresh();
  }
 }
-function renderEverything(){renderInbox();drawCal();renderSelectedDay();renderMobileAgenda();if(!calendarLayoutPanel.hidden)renderCalendarLayout();if(!schedulePanel.hidden)renderSchedule();if(!rowsPanel.hidden)renderRows();}
+function renderEverything(){renderInbox();drawCal();renderSelectedDay();renderMobileAgenda();if(!calendarLayoutPanel.hidden)renderCalendarLayout();if(!schedulePanel.hidden)renderSchedule();if(!rowsPanel.hidden)renderRows();if(!weekPanel.hidden)renderWeek();}
 async function loadRemoteTasks(){
  if(syncInProgress||editVersion!==savedVersion){refreshRequested=true;return;}
  refreshRequested=false;
@@ -468,6 +468,104 @@ const calendarLayoutNext=document.getElementById('calendarLayoutNext');
 const mainLayout=document.querySelector('.layout');
 let calendarLayoutMonth=new Date(t.getFullYear(),t.getMonth(),1);
 
+const weekPanel=document.getElementById('weekPanel');
+const weekGrid=document.getElementById('weekGrid');
+const weekBtn=document.getElementById('weekBtn');
+const androidWeek=document.createElement('button');
+androidWeek.type='button';
+androidWeek.textContent='Week';
+let weekStart;
+
+function weekDate(offset){
+ const date=new Date(weekStart);
+ date.setDate(date.getDate()+offset);
+ return date;
+}
+
+function weekLanes(items){
+ const events=items.map(task=>{
+  const start=timeToMinutes(task.time);
+  const end=task.endTime!=null?timeToMinutes(task.endTime):start+60;
+  return {task,start,end:Math.min(1440,Math.max(start+20,end))};
+ }).sort((a,b)=>a.start-b.start);
+ let ends=[],group=[];
+ for(const event of events){
+  if(ends.every(end=>end<=event.start)){ends=[];group=[];}
+  const free=ends.findIndex(end=>end<=event.start);
+  event.lane=free<0?ends.length:free;
+  ends[event.lane]=event.end;
+  group.push(event);
+  for(const member of group)member.count=ends.length;
+ }
+ return events;
+}
+
+function renderWeek(){
+ const label=date=>date.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+ document.getElementById('weekTitle').textContent=label(weekStart)+' – '+label(weekDate(6))+', '+weekDate(6).getFullYear();
+ const cell=(className,text='')=>{
+  const el=document.createElement('div');
+  el.className=className;el.textContent=text;
+  return el;
+ };
+ function itemButton(task){
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=task.title;
+  button.title=task.time!=null?formatTimeRange(task.time,task.endTime)+' '+task.title:task.title;
+  button.setAttribute('aria-label',button.title);
+  button.style.borderLeftColor=task.color||'#2f80ed';
+  button.onclick=()=>openAppointmentEditor(task);
+  return button;
+ }
+ const hours=cell('week-hours');
+ for(let h=0;h<24;h++)hours.append(cell('',(h%12||12)+(h<12?' AM':' PM')));
+ const cells=[cell('week-heading week-axis','Time'),cell('week-axis','All day'),hours];
+ const today=key(new Date());
+ for(let i=0;i<7;i++){
+  const date=weekDate(i),dayKey=key(date);
+  const heading=cell('week-heading',date.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}));
+  if(dayKey===today)heading.classList.add('today');
+  const allDay=cell('week-allday'),column=cell('week-column');
+  const items=tasks.filter(task=>task.date===dayKey);
+  for(const task of items)if(task.time==null)allDay.append(itemButton(task));
+  for(const {task,start,end,lane,count} of weekLanes(items.filter(task=>task.time!=null))){
+   const button=itemButton(task);
+   Object.assign(button.style,{top:start/14.4+'%',height:(end-start)/14.4+'%',left:lane/count*100+'%',width:100/count+'%'});
+   column.append(button);
+  }
+  cells.push(heading,allDay,column);
+ }
+ weekGrid.replaceChildren(...cells);
+}
+
+function showWeek(date){
+ weekStart=new Date(date);
+ weekStart.setHours(0,0,0,0);
+ weekStart.setDate(weekStart.getDate()-(weekStart.getDay()+6)%7);
+ renderWeek();
+ const scroll=weekGrid.parentElement;
+ const column=weekGrid.querySelector('.week-column');
+ scroll.scrollTop=column.offsetTop-weekGrid.firstElementChild.offsetHeight+column.offsetHeight/4;
+ scroll.scrollLeft=Math.max(0,((date.getDay()+6)%7+.5)*column.offsetWidth-(scroll.clientWidth-weekGrid.firstElementChild.offsetWidth)/2);
+}
+
+function toggleWeek(){
+ const open=weekPanel.hidden;
+ setScheduleOpen(false);
+ closeAndroidPanel();showAndroidButtons();
+ if(!open)return;
+ weekPanel.hidden=false;mainLayout.hidden=true;
+ weekBtn.setAttribute('aria-pressed','true');
+ androidWeek.setAttribute('aria-pressed','true');
+ showWeek(usesAndroidAgenda?mobileAgendaStart:sel);
+ window.scrollTo(0,0);
+}
+weekBtn.onclick=androidWeek.onclick=document.getElementById('weekClose').onclick=toggleWeek;
+document.getElementById('weekPrev').onclick=()=>{weekStart=weekDate(-7);renderWeek();};
+document.getElementById('weekNext').onclick=()=>{weekStart=weekDate(7);renderWeek();};
+document.getElementById('weekToday').onclick=()=>showWeek(new Date());
+
 function openScheduleDate(date){
  const [year,month,day]=date.split('-').map(Number);
  sel=new Date(year,month-1,day);
@@ -576,6 +674,8 @@ function compareDateKeys(a,b){
 }
 
 function setScheduleOpen(open){
+ weekPanel.hidden=true;
+ weekBtn.setAttribute('aria-pressed','false');androidWeek.setAttribute('aria-pressed','false');
  rowsPanel.hidden=true;
  schedulePanel.hidden=!open;mainLayout.hidden=open;calendarLayoutPanel.hidden=true;
  scheduleBtn.setAttribute('aria-pressed',String(open));androidSchedule.setAttribute('aria-pressed',String(open));rowsBtn.setAttribute('aria-pressed','false');androidRows.setAttribute('aria-pressed','false');
@@ -892,6 +992,7 @@ function enableHorizontalMonthSwipe(element){
 }
 
 androidCal.onclick=()=>{
+ if(!weekPanel.hidden){toggleWeek();return;}
  if(!rowsPanel.hidden){setRowsOpen(false);renderMobileAgenda();return;}
  if(!schedulePanel.hidden){
   setScheduleOpen(false);
@@ -929,7 +1030,7 @@ androidAbout.onclick=()=>{
  const weather=document.createElement('button');
  weather.type='button';weather.textContent='Wthr';weather.setAttribute('aria-haspopup','dialog');
  weather.onclick=()=>document.getElementById('weatherBtn').click();
- more.append(account,add,log,androidRows,weather,about);androidPanel.replaceChildren(more);
+ more.append(account,add,log,androidRows,androidWeek,weather,about);androidPanel.replaceChildren(more);
  requestAnimationFrame(()=>androidPanel.scrollIntoView({block:'start'}));
 };
 prev.onclick=()=>{m--;if(m<0){m=11;y--;}drawCal();}
@@ -949,7 +1050,7 @@ function moveToToday(){
  if(!calendarLayoutPanel.hidden)renderCalendarLayout();
 }
 
-todayBtn.onclick=moveToToday;
+todayBtn.onclick=()=>{moveToToday();if(!weekPanel.hidden)showWeek(sel);};
 for(let h=6;h<=22;h++){
  let r=document.createElement('div');
  r.className='hour';
@@ -1630,7 +1731,7 @@ function refreshAppointments(){
  drawCal();
  renderSelectedDay();
  renderMobileAgenda();
- if(!schedulePanel.hidden)renderSchedule();if(!rowsPanel.hidden)renderRows();
+ if(!schedulePanel.hidden)renderSchedule();if(!rowsPanel.hidden)renderRows();if(!weekPanel.hidden)renderWeek();
 }
 
 appointmentForm.addEventListener('submit',event=>{

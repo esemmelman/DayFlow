@@ -1,10 +1,10 @@
 <!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DayFlow v0.8-m99.4</title>
-<link rel="stylesheet" href="style.css?v=0.8-m99">
+<title>DayFlow v0.8-m99.5</title>
+<link rel="stylesheet" href="style.css?v=0.8-m99.5">
 </head><body>
-<header class="toolbar"><div class="logo">DayFlow <span class="version">v0.8-m99.4</span></div>
-<div class="desktop-actions"><button id="listBtn" type="button" aria-label="Open List">List</button><button id="scheduleBtn" type="button" aria-pressed="false">Schedule</button><button id="rowsBtn" type="button" aria-pressed="false">Rw</button><button id="weatherBtn" type="button" aria-haspopup="dialog">Wthr</button><button id="todayBtn">Today</button><button id="desktopFindBtn" type="button">Find</button><button id="accountBtn" type="button">Connect</button><button id="manualAddBtn" type="button">Add</button><span id="syncStatus" class="sync-status" aria-live="polite">Local only</span></div>
+<header class="toolbar"><div class="logo">DayFlow <span class="version">v0.8-m99.5</span></div>
+<div class="desktop-actions"><button id="listBtn" type="button" aria-label="Open List">List</button><button id="scheduleBtn" type="button" aria-pressed="false">Schedule</button><button id="weekBtn" type="button" aria-pressed="false">Week</button><button id="rowsBtn" type="button" aria-pressed="false">Rw</button><button id="weatherBtn" type="button" aria-haspopup="dialog">Wthr</button><button id="todayBtn">Today</button><button id="desktopFindBtn" type="button">Find</button><button id="accountBtn" type="button">Connect</button><button id="manualAddBtn" type="button">Add</button><span id="syncStatus" class="sync-status" aria-live="polite">Local only</span></div>
 <nav id="androidNav" class="android-nav" aria-label="DayFlow menu"><button id="androidAdd" type="button" aria-label="Spk: add a task by voice">Spk</button><button id="androidCal" type="button">Cal</button><button id="androidList" type="button" aria-label="Open List">List</button><button id="androidSchedule" type="button" aria-pressed="false">Sch</button><button id="androidFind" type="button">Find</button><button id="androidAbout" type="button" aria-haspopup="true">More</button></nav>
 <form id="androidAddForm" class="android-add-form" hidden><input id="androidNewTask" enterkeyhint="go" autocomplete="off" aria-label="New task" placeholder="New task"><button type="submit">Add</button><button id="androidAddCancel" type="button">Cancel</button></form>
 <form id="androidSearchForm" class="android-search-form" hidden><input id="androidSearch" type="search" enterkeyhint="search" autocomplete="off" aria-label="Search tasks" placeholder="Search tasks"><button id="androidSearchCancel" type="button">Cancel</button></form>
@@ -40,6 +40,16 @@
 <section id="schedulePanel" class="schedule-panel" hidden>
 <div class="schedule-bar"><h2>Schedule</h2><button id="scheduleCloseBtn" type="button" aria-label="Close schedule">&times;</button></div>
 <div id="scheduleList" class="schedule-list" tabindex="0" role="region" aria-label="Upcoming dates, scroll horizontally to view one date at a time"></div>
+</section>
+<section id="weekPanel" hidden aria-label="Week">
+<div class="week-bar">
+<button id="weekPrev" aria-label="Previous week">‹</button>
+<h2 id="weekTitle" aria-live="polite"></h2>
+<button id="weekNext" aria-label="Next week">›</button>
+<button id="weekToday">Today</button>
+<button id="weekClose" aria-label="Close week">×</button>
+</div>
+<div class="week-scroll"><div id="weekGrid"></div></div>
 </section>
 <section id="rowsPanel" class="rows-panel" hidden>
 <div class="schedule-bar"><h2 class="rows-heading"><span>Rows</span><span id="rowsNextItem" class="rows-next-item"></span><span id="rowsNextMinutes" class="rows-next-minutes"></span></h2><button id="rowsCloseBtn" type="button" aria-label="Close rows">&times;</button></div>
@@ -139,7 +149,7 @@
 <script src="list-transfer.js?v=0.8-m97"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js?v=0.8-m97"></script>
-<script src="app.js?v=0.8-m99.4"></script>
+<script src="app.js?v=0.8-m99.5"></script>
 <script src="weather.js?v=0.8-m99.3"></script>
 <script src="vendor/chrono-en.min.js?v=2.10.0"></script>
 <script src="nat.js?v=0.8-m97"></script>
