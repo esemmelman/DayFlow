@@ -296,7 +296,7 @@ aside,section{border-bottom:0;border-right:1px solid #ddd;overflow:auto}
 .week-bar button{background:white;color:#195fac;font-size:24px;min-width:40px;padding:4px}
 #weekToday{font-size:15px}
 .week-scroll{height:calc(100vh - 116px);height:calc(100dvh - 116px);overflow:auto;position:relative}
-#weekGrid{--hour:78px;display:grid;grid-auto-flow:column;grid-template-columns:56px repeat(7,minmax(104px,1fr));grid-template-rows:44px auto calc(24 * var(--hour));min-width:784px;font-size:13px}
+#weekGrid{display:grid;grid-auto-flow:column;grid-template-columns:56px repeat(7,minmax(120px,1fr));min-width:896px;font-size:13px}
 #weekGrid>div{border-right:1px solid #dce4ee;border-bottom:1px solid #dce4ee}
 .week-heading,.week-axis,.week-hours{background:#f4f7fb;text-align:center;position:sticky;z-index:1}
 .week-axis,.week-hours{left:0;color:#455970;font-size:12px}
@@ -304,8 +304,11 @@ aside,section{border-bottom:0;border-right:1px solid #ddd;overflow:auto}
 .week-heading{top:0;z-index:2;font-weight:600}
 .week-heading.today{background:#195fac;color:white}
 .week-heading.week-axis{z-index:3}
-.week-hours>div{height:var(--hour);padding-top:3px;border-top:1px solid #dce4ee}
-.week-column{position:relative;background:repeating-linear-gradient(#dce4ee 0 1px,transparent 1px var(--hour))}
-#weekGrid button{display:block;min-height:0;width:100%;text-align:left;align-content:start;background:#e4efff;color:#163e6e;border:1px solid white;border-left-width:4px;overflow:hidden;overflow-wrap:anywhere;padding:3px;border-radius:5px}
-.week-column button{position:absolute}
-#weekGrid button:hover{background:#cde2ff}
+.week-hours,.week-column{grid-row:3/-1;display:grid;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr)}
+.week-hours>div,.week-line{grid-column:1;border-top:1px solid #dce4ee}
+.week-hours>div{padding-top:3px}
+.week-line{pointer-events:none}
+.week-slot{grid-column:1;align-self:start;z-index:0;min-width:0}
+#weekGrid button{display:block;width:fit-content;max-width:calc(100% - 4px);min-height:0;margin:2px;padding:3px 5px;text-align:left;overflow-wrap:anywhere;line-height:1.3}
+#weekGrid button span{display:inline-block;max-width:100%}
+#weekGrid button:hover{background:#1c64c8}

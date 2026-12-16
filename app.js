@@ -1,8 +1,8 @@
 // TEST
 
-// DayFlow v0.8-m99.5
+// DayFlow v0.8-m99.6
 
-const DAYFLOW_VERSION='v0.8-m99.5';
+const DAYFLOW_VERSION='v0.8-m99.6';
 document.title=`DayFlow ${DAYFLOW_VERSION}`;
 document.querySelector('.version').textContent=DAYFLOW_VERSION;
 
@@ -482,22 +482,16 @@ function weekDate(offset){
  return date;
 }
 
-function weekLanes(items){
- const events=items.map(task=>{
-  const start=timeToMinutes(task.time);
-  const end=task.endTime!=null?timeToMinutes(task.endTime):start+60;
-  return {task,start,end:Math.min(1440,Math.max(start+20,end))};
- }).sort((a,b)=>a.start-b.start);
- let ends=[],group=[];
- for(const event of events){
-  if(ends.every(end=>end<=event.start)){ends=[];group=[];}
-  const free=ends.findIndex(end=>end<=event.start);
-  event.lane=free<0?ends.length:free;
-  ends[event.lane]=event.end;
-  group.push(event);
-  for(const member of group)member.count=ends.length;
- }
- return events;
+function weekTimeLabel(task){
+ const clock=time=>{
+  const minutes=timeToMinutes(time),hour=Math.floor(minutes/60);
+  return (hour%12||12)+':'+String(minutes%60).padStart(2,'0')+(hour<12?'am':'pm');
+ };
+ if(task.time==null)return '';
+ const start=clock(task.time);
+ if(task.endTime==null)return start;
+ const end=clock(task.endTime);
+ return (start.slice(-2)===end.slice(-2)?start.slice(0,-2):start)+'–'+end;
 }
 
 function renderWeek(){
@@ -512,28 +506,62 @@ function renderWeek(){
   const button=document.createElement('button');
   button.type='button';
   button.textContent=task.title;
-  button.title=task.time!=null?formatTimeRange(task.time,task.endTime)+' '+task.title:task.title;
-  button.setAttribute('aria-label',button.title);
-  button.style.borderLeftColor=task.color||'#2f80ed';
+  const time=weekTimeLabel(task);
+  if(time){
+   button.append(document.createTextNode(' '));
+   const range=document.createElement('span');
+   range.textContent=time;
+   button.append(range);
+  }
   button.onclick=()=>openAppointmentEditor(task);
   return button;
  }
+ const days=Array.from({length:7},(_,i)=>{
+  const date=weekDate(i),dayKey=key(date);
+  return {date,dayKey,items:tasks.filter(task=>task.date===dayKey)};
+ });
+ // Share grid lines across days. A crowded slot can grow without covering the next event.
+ const starts=days.flatMap(day=>day.items.filter(task=>task.time!=null).map(task=>timeToMinutes(task.time)));
+ const firstHour=starts.length?Math.floor(Math.min(...starts)/60):0;
+ const marks=new Set(starts);
+ for(let h=firstHour;h<24;h++)marks.add(h*60);
+ const minutes=[...marks].sort((a,b)=>a-b);
+ const tracks=minutes.map((minute,i)=>'minmax('+((minutes[i+1]??1440)-minute)*1.3+'px,auto)');
+ weekGrid.style.gridTemplateRows='44px auto '+tracks.join(' ');
  const hours=cell('week-hours');
- for(let h=0;h<24;h++)hours.append(cell('',(h%12||12)+(h<12?' AM':' PM')));
+ minutes.forEach((minute,i)=>{
+  if(minute%60)return;
+  const h=minute/60;
+  const hour=cell('',(h%12||12)+(h<12?' AM':' PM'));
+  hour.style.gridRow=String(i+1);
+  hours.append(hour);
+ });
  const cells=[cell('week-heading week-axis','Time'),cell('week-axis','All day'),hours];
  const today=key(new Date());
- for(let i=0;i<7;i++){
-  const date=weekDate(i),dayKey=key(date);
+ for(const {date,dayKey,items} of days){
   const heading=cell('week-heading',date.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}));
   if(dayKey===today)heading.classList.add('today');
   const allDay=cell('week-allday'),column=cell('week-column');
-  const items=tasks.filter(task=>task.date===dayKey);
-  for(const task of items)if(task.time==null)allDay.append(itemButton(task));
-  for(const {task,start,end,lane,count} of weekLanes(items.filter(task=>task.time!=null))){
-   const button=itemButton(task);
-   Object.assign(button.style,{top:start/14.4+'%',height:(end-start)/14.4+'%',left:lane/count*100+'%',width:100/count+'%'});
-   column.append(button);
+  const slots=new Map();
+  for(const task of items){
+   if(task.time==null){allDay.append(itemButton(task));continue;}
+   const start=timeToMinutes(task.time);
+   if(!slots.has(start))slots.set(start,cell('week-slot'));
+   slots.get(start).append(itemButton(task));
   }
+  const times=[...slots.keys()].sort((a,b)=>a-b);
+  times.forEach((start,i)=>{
+   const slot=slots.get(start);
+   const end=times[i+1];
+   slot.style.gridRow=(minutes.indexOf(start)+1)+' / '+(end==null?-1:minutes.indexOf(end)+1);
+   column.append(slot);
+  });
+  minutes.forEach((minute,i)=>{
+   if(minute%60)return;
+   const line=cell('week-line');
+   line.style.gridRow=String(i+1);
+   column.append(line);
+  });
   cells.push(heading,allDay,column);
  }
  weekGrid.replaceChildren(...cells);
@@ -546,7 +574,7 @@ function showWeek(date){
  renderWeek();
  const scroll=weekGrid.parentElement;
  const column=weekGrid.querySelector('.week-column');
- scroll.scrollTop=column.offsetTop-weekGrid.firstElementChild.offsetHeight+column.offsetHeight/4;
+ scroll.scrollTop=0;
  scroll.scrollLeft=Math.max(0,((date.getDay()+6)%7+.5)*column.offsetWidth-(scroll.clientWidth-weekGrid.firstElementChild.offsetWidth)/2);
 }
 
