@@ -1,8 +1,8 @@
 // TEST
 
-// DayFlow v0.8-m99.6
+// DayFlow v0.8-m99.7
 
-const DAYFLOW_VERSION='v0.8-m99.6';
+const DAYFLOW_VERSION='v0.8-m99.7';
 document.title=`DayFlow ${DAYFLOW_VERSION}`;
 document.querySelector('.version').textContent=DAYFLOW_VERSION;
 
@@ -542,6 +542,9 @@ function renderWeek(){
   const heading=cell('week-heading',date.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}));
   if(dayKey===today)heading.classList.add('today');
   const allDay=cell('week-allday'),column=cell('week-column');
+  allDay.onclick=event=>{
+   if(event.target===allDay)openAppointmentEditor(null,{date:dayKey,time:null,allDay:true});
+  };
   const slots=new Map();
   for(const task of items){
    if(task.time==null){allDay.append(itemButton(task));continue;}
@@ -559,7 +562,9 @@ function renderWeek(){
   minutes.forEach((minute,i)=>{
    if(minute%60)return;
    const line=cell('week-line');
-   line.style.gridRow=String(i+1);
+   const next=minutes.indexOf(minute+60);
+   line.style.gridRow=(i+1)+' / '+(next===-1?-1:next+1);
+   line.onclick=()=>openAppointmentEditor(null,{date:dayKey,time:minute/60,allDay:false});
    column.append(line);
   });
   cells.push(heading,allDay,column);

@@ -34,6 +34,21 @@ test('Sunday opens the prior Monday across New Year and uses local clock minutes
  assert.equal(grid.parentElement.scrollTop,0);
 });
 
+test('blank week cells open the editor for the selected day and hour',()=>{
+ const {grid,context}=setup([{date:'2027-1-3',time:'09:30',title:'Meeting'}]);
+ const calls=[];
+ context.openAppointmentEditor=(task,defaults)=>calls.push([task,{...defaults}]);
+ const allDay=grid.children[4],hour=grid.children[5].children[0];
+ assert.equal(hour.style.gridRow,'1 / 3');
+ hour.onclick();
+ allDay.onclick({target:allDay});
+ allDay.onclick({target:{}});
+ assert.deepEqual(calls,[
+  [null,{date:'2026-12-28',time:9,allDay:false}],
+  [null,{date:'2026-12-28',time:null,allDay:true}]
+ ]);
+});
+
 test('same-time events stack and display only the recorded time range',()=>{
  const {grid,context}=setup([
   {date:'2026-12-28',time:'00:00',endTime:'01:30',title:'A'},
