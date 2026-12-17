@@ -291,8 +291,12 @@ aside,section{border-bottom:0;border-right:1px solid #ddd;overflow:auto}
 #weatherStatus:empty{display:none}
 
 #weekPanel{background:white}
-.week-bar{display:flex;align-items:center;gap:4px;padding:4px;width:min(100%,max(340px,calc(40% + 48px)));margin-inline:auto;box-sizing:border-box}
-.week-bar h2{flex:1;text-align:center;font-size:clamp(14px,3vw,20px);margin:0}
+.week-bar{display:flex;align-items:center;gap:4px;padding:4px}
+.week-bar::before{content:"";flex:1}
+.week-actions{display:flex;flex:1;justify-content:flex-end;align-items:center;gap:4px}
+.week-bar h2{text-align:center;font-size:clamp(14px,3vw,20px);margin:0}
+.week-bar #weekPrev,.week-bar #weekNext{font:38px/1 Arial,sans-serif;padding:0 4px 5px}
+@media(max-width:500px){.week-bar::before{display:none}.week-bar{gap:0}}
 .week-bar button{background:white;color:#195fac;font-size:24px;min-width:40px;padding:4px}
 #weekToday{font-size:15px}
 .week-scroll{height:calc(100vh - 116px);height:calc(100dvh - 116px);overflow:auto;position:relative}
